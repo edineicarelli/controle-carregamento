@@ -214,7 +214,11 @@ def _consultar_servidor(servidor_url, cnpj, chave_publica_hex=None):
     """Consulta o servidor de licenças e confere a assinatura da resposta.
     Retorna o dict de dados ou None (sem contato/resposta inválida)."""
     try:
-        url = servidor_url.rstrip("/") + f"/api/licenca/{cnpj}"
+        try:
+            from versao import APP_VERSION
+        except Exception:
+            APP_VERSION = ""
+        url = servidor_url.rstrip("/") + f"/api/licenca/{cnpj}?versao={APP_VERSION}"
         req = urllib.request.Request(url, headers={"User-Agent": "ControleCarregamento"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             corpo = json.loads(resp.read().decode("utf-8"))

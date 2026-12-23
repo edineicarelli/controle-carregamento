@@ -9,7 +9,7 @@ repositório configurado e avisa o administrador quando houver nova.
 
 import os
 
-APP_VERSION = "1.0.15"
+APP_VERSION = "1.0.16"
 
 # Repositório "usuario/repositorio". Pode ser trocado sem recompilar
 # pela variável de ambiente CONTROLE_GITHUB_REPO.
