@@ -1327,7 +1327,7 @@ class ControleCarregamentoTestCase(unittest.TestCase):
             "TESTING": True, "DB_PATH": self.db_path,
             "BACKUP_DIR": self.backup_dir,
             "LICENSE_REQUIRED": True, "LICENSE_PATH": licenca_path,
-            "LICENSE_PUBLIC_KEY_HEX": publica.hex(),
+            "LICENSE_PUBLIC_KEY_HEX": publica.hex(), "GITHUB_REPO": "",
         })
         client = app2.test_client()
         resp = client.post("/login", data={"username": "admin", "password": "admin123"})

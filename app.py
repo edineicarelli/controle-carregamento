@@ -247,6 +247,7 @@ def create_app(test_config=None):
             license_path,
             exigida=app.config["LICENSE_REQUIRED"],
             chave_publica_hex=app.config.get("LICENSE_PUBLIC_KEY_HEX"),
+            servidor_url=app.config.get("LICENSE_SERVER_URL"),
         )
 
     init_db(db_path)
@@ -366,11 +367,42 @@ def create_app(test_config=None):
             **licenca_status(),
         })
 
+    @app.route("/api/licenca/vincular-cnpj", methods=["POST"])
+    @roles_required("admin")
+    def api_licenca_vincular_cnpj(user):
+        """Vincula o CNPJ da empresa; a liberação vem do servidor do
+        fornecedor (flag de pagamento), sem o cliente colar chave."""
+        data = request.get_json(silent=True) or {}
+        cnpj, erro = licenca_mod.vincular_cnpj(license_path, data.get("cnpj") or "")
+        if erro:
+            return jsonify({"error": erro}), 400
+        conn = db_conn()
+        try:
+            log_action(
+                conn, usuario_id=user["id"], usuario_nome=user["nome"],
+                acao="LICENCA_CNPJ_VINCULADO", entidade="SISTEMA",
+                registro_id=user["id"],
+                detalhes=f"CNPJ vinculado para licença: {cnpj}",
+                ip_origem=request.remote_addr,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        st = licenca_status()
+        if st["liberado"] and st["estado"] == "valida":
+            mensagem = "CNPJ vinculado e licença liberada."
+        elif st["estado"] == "teste":
+            mensagem = ("CNPJ vinculado. Aguardando liberação do fornecedor; "
+                        "enquanto isso vale o período de avaliação.")
+        else:
+            mensagem = "CNPJ vinculado. " + (st["alerta"] or "")
+        return jsonify({"message": mensagem, **st})
+
     @app.route("/api/atualizacao", methods=["GET"])
     @roles_required("admin")
     def api_atualizacao(user):
         """Compara a versão instalada com a última release do GitHub."""
-        repo = (app.config.get("GITHUB_REPO") or GITHUB_REPO or "").strip()
+        repo = (app.config["GITHUB_REPO"] if "GITHUB_REPO" in app.config else GITHUB_REPO or "").strip()
         resultado = {"versao_atual": APP_VERSION, "repositorio": repo or None,
                      "atualizacao_disponivel": False, "versao_nova": None,
                      "download_url": None, "erro": None}

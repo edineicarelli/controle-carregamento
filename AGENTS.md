@@ -166,3 +166,10 @@ Faça alterações pequenas, uma tarefa por vez, e diga o que mudou e como testa
 - Repositório Git do projeto com `.gitignore` barrando dados, banco,
   backups, `licenca.json` e qualquer chave privada — nunca force add
   desses arquivos.
+- **Licença por CNPJ (online)**: com `CONTROLE_LICENSE_SERVER_URL`
+  apontando para o servidor de licenças do fornecedor, o admin do cliente
+  informa o CNPJ uma vez em `/licenca` e a liberação vem do flag de
+  pagamento no painel do fornecedor — sem colar chave. Resposta assinada
+  Ed25519 conferida no cliente; cache 6h liberado/5min bloqueado;
+  tolerância offline de 7 dias após o vencimento. Chave manual continua
+  como alternativa.

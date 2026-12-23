@@ -60,7 +60,16 @@
       </dl>
 
       {% if user.role == 'admin' %}
-        <label for="lic-chave"><strong>Chave de licença</strong></label>
+        <label for="lic-cnpj"><strong>CNPJ da empresa</strong></label>
+        <p class="lic-sub">Informe o CNPJ uma única vez. A liberação é feita pelo fornecedor quando a mensalidade é paga — você não precisa inserir chave nenhuma.</p>
+        <input id="lic-cnpj" placeholder="00.000.000/0000-00" autocomplete="off"
+               value="{{ licenca.cnpj or '' }}"
+               style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #c4d0e0;border-radius:10px;font-size:15px">
+        <div class="lic-acoes">
+          <button type="button" id="lic-vincular" class="btn btn-action-primary">Vincular CNPJ e verificar</button>
+        </div>
+        <hr style="border:0;border-top:1px solid #e3eaf4;margin:24px 0">
+        <label for="lic-chave"><strong>Chave de licença (alternativa)</strong></label>
         <p class="lic-sub">Cole a chave recebida do fornecedor após o pagamento da mensalidade e clique em Ativar.</p>
         <textarea id="lic-chave" placeholder="CC1...." autocomplete="off"></textarea>
         <div class="lic-acoes">
@@ -84,6 +93,26 @@
   {% if user.role == 'admin' %}
   <script>
     const msg = document.getElementById('lic-msg');
+    document.getElementById('lic-vincular').addEventListener('click', async () => {
+      const cnpj = document.getElementById('lic-cnpj').value.trim();
+      if (!cnpj) { msg.textContent = 'Informe o CNPJ da empresa.'; return; }
+      msg.textContent = 'Verificando com o fornecedor...';
+      try {
+        const resp = await fetch('/api/licenca/vincular-cnpj', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cnpj }),
+        });
+        const dados = await resp.json();
+        if (!resp.ok) throw new Error(dados.error || 'Falha ao vincular.');
+        msg.textContent = dados.message;
+        if (dados.liberado && dados.estado === 'valida') {
+          setTimeout(() => { window.location.href = '/'; }, 900);
+        }
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    });
     document.getElementById('lic-ativar').addEventListener('click', async () => {
       const chave = document.getElementById('lic-chave').value.trim();
       if (!chave) { msg.textContent = 'Cole a chave de licença primeiro.'; return; }
