@@ -170,6 +170,6 @@ Faça alterações pequenas, uma tarefa por vez, e diga o que mudou e como testa
   apontando para o servidor de licenças do fornecedor, o admin do cliente
   informa o CNPJ uma vez em `/licenca` e a liberação vem do flag de
   pagamento no painel do fornecedor — sem colar chave. Resposta assinada
-  Ed25519 conferida no cliente; cache 6h liberado/5min bloqueado;
+  Ed25519 conferida no cliente; cache de 5min nos dois estados (mudança de validade/flag no painel reflete sozinha no cliente em até 5min, sem verificar manualmente);
   tolerância offline de 7 dias após o vencimento. Chave manual continua
   como alternativa.

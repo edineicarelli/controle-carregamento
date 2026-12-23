@@ -26,7 +26,7 @@ CHAVE_PUBLICA_HEX = "73d235af086c6bb7611644e9cfc1092d77b8a09cfbdb24f86e0c0d27208
 DIAS_TESTE = 15          # período de avaliação sem licença
 DIAS_ALERTA = 7          # alerta de vencimento próximo
 DIAS_TOLERANCIA_OFFLINE = 7  # sem contato com o servidor, mantém liberação
-HORAS_CACHE_LIBERADO = 6     # reconsulta o servidor neste intervalo
+MINUTOS_CACHE_LIBERADO = 5   # reconsulta sozinho: mudou no painel, reflete aqui
 MINUTOS_CACHE_BLOQUEADO = 5  # bloqueado reconsulta logo (pagou -> libera)
 PREFIXO = "CC1"
 
@@ -247,7 +247,7 @@ def _status_online(caminho, estado, servidor_url, chave_publica_hex, hoje, base)
         except Exception:
             return False
         if dados_cache.get("liberado"):
-            return idade < timedelta(hours=HORAS_CACHE_LIBERADO)
+            return idade < timedelta(minutes=MINUTOS_CACHE_LIBERADO)
         return idade < timedelta(minutes=MINUTOS_CACHE_BLOQUEADO)
 
     dados = dados_cache if _cache_fresco() else None
