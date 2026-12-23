@@ -1,0 +1,14 @@
+# Dados e segredos: NUNCA subir para o GitHub
+data/
+backups/
+*.db
+licenca.json
+.env
+chave_privada*
+gerar_licenca.py
+
+# Python / ambiente
+__pycache__/
+*.pyc
+.venv/
+venv/

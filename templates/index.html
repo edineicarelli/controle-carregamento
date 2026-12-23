@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carregamento de Veículos — Controle de Carregamento</title>
+  <script>
+    // Ao abrir o sistema (aba/janela nova), cai na tela de login mesmo se
+    // ainda houver sessão antiga no navegador. Atualizar a página (F5)
+    // na mesma aba mantém o usuário logado.
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get("entrou") === "1") {
+          sessionStorage.setItem("cc_aberto", "1");
+          params.delete("entrou");
+          var qs = params.toString();
+          history.replaceState(null, "", window.location.pathname + (qs ? "?" + qs : ""));
+          return;
+        }
+        if (sessionStorage.getItem("cc_aberto") !== "1") {
+          document.documentElement.style.visibility = "hidden";
+          window.location.replace("/logout");
+        }
+      } catch (e) { /* sem sessionStorage, segue o fluxo normal */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='22') }}" />
+</head>
+<body class="app-body" data-role="{{ user.role }}" data-username="{{ user.username }}" data-nome="{{ user.nome }}">
+  <div class="app-shell">
+    <!-- TOP HEADER BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#1e3a5f" stroke-width="1.8">
+            <rect x="1" y="4" width="14" height="12" rx="1.5" fill="#e0ecf8"></rect>
+            <path d="M15 8h4l3 4v4h-7V8z" fill="#bcd6f0"></path>
+            <circle cx="5.5" cy="18" r="2" fill="#334155"></circle>
+            <circle cx="18.5" cy="18" r="2" fill="#334155"></circle>
+          </svg>
+        </span>
+        <h1 class="brand-title">Controle de Carregamento</h1>
+      </div>
+
+      <div class="topbar-right">
+        <div class="user-pill">
+          <span class="user-label">Usuário:</span>
+          <strong class="user-name">{{ user.nome }}</strong>
+          <span class="role-badge role-{{ user.role }}">{{ role_label }}</span>
+        </div>
+
+        <div id="live-clock" class="clock-box" title="Horário local">--:--:--</div>
+
+        {% if user.role in ['admin', 'operador'] %}
+          <button type="button" id="btn-open-tipos" class="btn btn-top-admin">Tipos Veículos</button>
+        {% endif %}
+
+        {% if user.role == 'admin' %}
+          <button type="button" id="btn-open-users" class="btn btn-top-admin">Usuários</button>
+          <button type="button" id="btn-open-backups" class="btn btn-top-admin">Backups</button>
+          <button type="button" id="btn-open-logs" class="btn btn-top-admin">Logs</button>
+          <a href="{{ url_for('licenca_pagina') }}" class="btn btn-top-admin">Licença</a>
+        {% endif %}
+
+        {% if user.role in ['admin', 'operador'] %}
+        <div class="notif-wrap">
+          <button type="button" id="btn-sino" class="btn btn-top btn-sino" title="Erros do sistema (últimas 24 horas)" aria-label="Erros do sistema">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+            </svg>
+            <span id="sino-badge" class="sino-badge hidden">0</span>
+          </button>
+          <div id="sino-panel" class="sino-panel hidden">
+            <div class="sino-header">
+              <strong>Erros do sistema</strong>
+              <span class="sino-subtitle">últimas 24 horas</span>
+            </div>
+            <div id="sino-lista" class="sino-lista">
+              <div class="sino-empty">Carregando...</div>
+            </div>
+            {% if user.role == 'admin' %}
+            <div class="sino-footer">
+              <button type="button" id="btn-historico-erros" class="btn btn-action-secondary">Histórico completo</button>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+
+        <button type="button" id="btn-open-password" class="btn btn-top">Senha</button>
+        <a href="{{ url_for('logout') }}" class="btn btn-top btn-logoff">Logoff</a>
+      </div>
+    </header>
+
+    {% if licenca and licenca.alerta %}
+    <div class="licenca-banner" role="alert">
+      <strong>Atenção:</strong> {{ licenca.alerta }}
+      {% if user.role == 'admin' %}
+        <a href="{{ url_for('licenca_pagina') }}">Ativar / renovar licença</a>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- HEADER ENTRY FORM -->
+    <section class="entry-panel">
+      {% if user.role == 'basico' %}
+        <div class="readonly-banner">
+          Perfil <strong>Básico (Somente Leitura)</strong>: você pode visualizar, pesquisar e exportar relatórios, sem permissões de inclusão, alteração ou exclusão.
+        </div>
+      {% endif %}
+
+      <form id="carga-form" autocomplete="off" novalidate>
+        <div class="form-row-main">
+          <div class="field field-codigo">
+            <label for="f-codigo">Código</label>
+            <input id="f-codigo" type="text" value="(NOVO)" readonly class="input-readonly" />
+          </div>
+
+          <div class="field field-date">
+            <label for="f-data-carregamento">Data Carregamento <span class="req">*</span></label>
+            <input id="f-data-carregamento" type="date" required />
+          </div>
+
+          <div class="field field-placa">
+            <label for="f-placa">Placa Veículo</label>
+            <input id="f-placa" type="text" class="input-uppercase" placeholder="MIS-1597 / MAJ-0B66" maxlength="17" />
+          </div>
+
+          <div class="field field-motorista">
+            <label for="f-motorista">Motorista</label>
+            <input id="f-motorista" type="text" class="input-uppercase" placeholder="NOME DO MOTORISTA" maxlength="80" />
+          </div>
+
+          <div class="field field-tipo">
+            <label for="f-tipo">Tipo de Veículo <span class="req">*</span></label>
+            <select id="f-tipo" required>
+              <option value="">SELECIONE...</option>
+              {% for vt in vehicle_types %}
+                <option value="{{ vt }}">{{ vt }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field field-descricao">
+            <label for="f-descricao">Descrição <span class="req">*</span></label>
+            <input id="f-descricao" type="text" class="input-uppercase" placeholder="CLIENTE / PEDIDO / ENTREGAS" maxlength="250" required />
+          </div>
+
+          <div class="field field-cidade">
+            <label for="f-cidade">Cidade <span class="req">*</span></label>
+            <input id="f-cidade" type="text" class="input-uppercase" placeholder="CIDADE(S) DESTINO" maxlength="1000" required />
+          </div>
+
+          <div class="field field-date">
+            <label for="f-data-lancamento">Data Lançamento <span class="req">*</span></label>
+            <input id="f-data-lancamento" type="date" required />
+          </div>
+
+          <div class="field field-frete">
+            <label for="f-frete">Valor Frete</label>
+            <input id="f-frete" type="text" placeholder="R$ 0,00" class="input-right" title="Aceita cálculo no próprio campo: ex. 1000+1000, 2x500, (1000-200)/2 — Enter ou sair do campo mostra o resultado" />
+          </div>
+
+          <div class="field field-peso">
+            <label for="f-peso">Peso <span class="req">*</span></label>
+            <input id="f-peso" type="text" placeholder="0,00" class="input-right" required title="Aceita cálculo no próprio campo: ex. 1000+1000, 2x500, (1000-200)/2 — Enter ou sair do campo mostra o resultado" />
+          </div>
+        </div>
+
+        <div class="form-row-secondary">
+          <div class="field field-obs">
+            <label for="f-observacao">Observação</label>
+            <input id="f-observacao" type="text" class="input-uppercase" placeholder="OBSERVAÇÕES ADICIONAIS SOBRE O CARREGAMENTO..." maxlength="250" />
+          </div>
+
+          <div class="field-carregado-wrap">
+            <label class="checkbox-carregado" for="f-carregado">
+              <input id="f-carregado" type="checkbox" />
+              <span>Carregado</span>
+            </label>
+          </div>
+
+          {% if user.role in ['admin', 'operador'] %}
+            <div class="form-actions">
+              <button type="button" id="btn-importar" class="btn btn-action-import" title="Tecla de atalho: F3 — Importar pasta com arquivos XLSX (descrição = nome da pasta, cidade da célula B6, peso da célula D39, valor do frete da célula U42)">Importar</button>
+              <input id="import-folder-input" type="file" webkitdirectory multiple accept=".xlsx" class="hidden" />
+              <button type="submit" id="btn-salvar" class="btn btn-action-primary" title="Tecla de atalho: F2 — Salvar / Incluir">Salvar / Incluir</button>
+              <button type="button" id="btn-novo" class="btn btn-action-secondary" title="Tecla de atalho: ESC — Limpar campos / Novo lançamento">Novo (ESC)</button>
+              <button type="button" id="btn-excluir-selecionado" class="btn btn-action-danger" title="Tecla de atalho: F12 — Excluir carga selecionada" disabled>Excluir</button>
+            </div>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+
+    <!-- MAIN GRID SECTION -->
+    <section class="grid-panel">
+      <div class="grid-header-bar">
+        <div class="grid-header-left">
+          {% if user.role in ['admin', 'operador'] %}
+            <div id="bulk-actions-bar" class="bulk-actions-bar hidden">
+              <span id="bulk-count" class="bulk-count">0 selecionadas</span>
+              <button type="button" id="btn-bulk-carregado" class="btn-mini btn-mini-check">Marcar Carregadas</button>
+              <button type="button" id="btn-bulk-nao-carregado" class="btn-mini btn-mini-reopen">Marcar Não Carregadas</button>
+              <button type="button" id="btn-bulk-clear" class="btn-mini">Limpar Seleção</button>
+            </div>
+            <span id="selection-hint" class="selection-hint">Dica: segure CTRL ou SHIFT na lista para selecionar várias cargas</span>
+          {% endif %}
+        </div>
+        <span class="grid-title">LISTAGEM DE CARREGAMENTO</span>
+        <span id="view-badge" class="view-badge view-carregar">Exibindo: A Carregar</span>
+      </div>
+
+      <div class="table-scroll">
+        <table id="cargas-table">
+          <thead>
+            <tr>
+              <th data-sort="id" class="sortable col-cod">idCod</th>
+              <th data-sort="data_carregamento" class="sortable col-data">DataCarreg</th>
+              <th data-sort="placa_veiculo" class="sortable col-placa">PlacaVeiculo</th>
+              <th data-sort="motorista" class="sortable col-motorista">Motorista</th>
+              <th data-sort="tipo_veiculo" class="sortable col-tipo">TipoVeiculo</th>
+              <th data-sort="descricao" class="sortable col-desc">Descricao</th>
+              <th data-sort="cidade" class="sortable col-cidade">Cidade</th>
+              <th data-sort="data_lancamento" class="sortable col-data">DataLancamento</th>
+              <th data-sort="valor_frete" class="sortable col-frete">ValorFrete</th>
+              <th data-sort="peso" class="sortable col-peso">Peso</th>
+              <th class="col-obs">Observacao</th>
+              <th data-sort="carregado" class="sortable col-status">Status</th>
+              <th data-sort="romaneio_entregue" class="sortable col-re" title="Romaneio entregue para carregamento">R/E</th>
+              {% if user.role in ['admin', 'operador'] %}
+                <th class="col-acoes">Ações</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody id="cargas-tbody">
+            <tr>
+              <td colspan="{{ 14 if user.role in ['admin', 'operador'] else 13 }}" class="empty-cell">Carregando registros...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- BOTTOM ACTION & TOTALS BAR -->
+    <footer class="bottom-bar">
+      <div class="bottom-left">
+        <button type="button" id="btn-atualizar" class="btn btn-nav">Atualizar</button>
+        <button type="button" id="btn-filter-carregar" class="btn btn-nav active">Carregar</button>
+        <button type="button" id="btn-filter-carregados" class="btn btn-nav">Carregados</button>
+        <button type="button" id="btn-filter-todos" class="btn btn-nav">Todos</button>
+      </div>
+
+      <div class="bottom-totals">
+        <label class="total-item">
+          <span>Total de Cargas</span>
+          <input id="total-cargas" type="text" readonly value="0" class="total-box total-count" />
+        </label>
+        <label class="total-item">
+          <span>Total Frete</span>
+          <input id="total-frete" type="text" readonly value="R$ 0,00" class="total-box total-money" />
+        </label>
+        <label class="total-item">
+          <span>Total Peso</span>
+          <input id="total-peso" type="text" readonly value="0,00" class="total-box total-weight" />
+        </label>
+      </div>
+
+      <div class="bottom-right">
+        <button type="button" id="btn-excel" class="btn btn-export">Excel</button>
+        <button type="button" id="btn-rel-completo" class="btn btn-export">Rel. Completo</button>
+        <button type="button" id="btn-rel-expedicao" class="btn btn-export">Rel. Expedição</button>
+        <span class="period-wrap" title="Pesquisa por período da Data de Carregamento (inclusive)">
+          <span>PERÍODO:</span>
+          <label for="periodo-de">De</label>
+          <input id="periodo-de" type="date" />
+          <label for="periodo-ate">Até</label>
+          <input id="periodo-ate" type="date" />
+        </span>
+        <label class="search-wrap" for="search-input">
+          <span>PESQUISA:</span>
+          <input id="search-input" type="search" class="input-uppercase" placeholder="PLACA, MOTORISTA, CIDADE OU DATA (12/12/2026, 12/2026, 2026)" title="Pesquise por texto ou Data de Carregamento (DD/MM/AAAA, MM/AAAA ou AAAA)" />
+        </label>
+        <button type="button" id="btn-limpar-pesquisa" class="btn btn-nav" title="Limpar a pesquisa e o período De/Até">Limpar Pesquisa</button>
+      </div>
+    </footer>
+
+    <div class="app-footnote">
+      Sistema de Controle de Carregamento · Banco de Dados SQLite · Acesso: {{ role_label }}
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- MODAL: CONFIRMAR EXCLUSAO -->
+  <div id="modal-delete" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Confirmar Exclusão de Carga</h3>
+        <button type="button" class="modal-close" data-close="modal-delete">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="delete-summary" class="delete-summary-text"></p>
+        <p class="hint-text">Esta ação será registrada permanentemente nos logs de auditoria.</p>
+        <div class="form-group">
+          <label for="delete-motivo">Motivo da exclusão (opcional):</label>
+          <input id="delete-motivo" type="text" placeholder="Ex.: Lançamento duplicado / Cancelado pelo cliente" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-action-secondary" data-close="modal-delete">Cancelar</button>
+        <button type="button" id="btn-confirm-delete" class="btn btn-action-danger">Confirmar Exclusão</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ALTERAR SENHA -->
+  <div id="modal-password" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Alterar Minha Senha</h3>
+        <button type="button" class="modal-close" data-close="modal-password">&times;</button>
+      </div>
+      <form id="password-form">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="pw-atual">Senha Atual</label>
+            <input id="pw-atual" type="password" required />
+          </div>
+          <div class="form-group">
+            <label for="pw-nova">Nova Senha (mín. 4 caracteres)</label>
+            <input id="pw-nova" type="password" required minlength="4" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-action-secondary" data-close="modal-password">Cancelar</button>
+          <button type="submit" class="btn btn-action-primary">Salvar Senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if user.role in ['admin', 'operador'] %}
+  <!-- MODAL: TIPOS DE VEICULOS (ADMIN E OPERADOR) -->
+  <div id="modal-tipos" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Cadastro de Tipos de Veículos</h3>
+        <button type="button" class="modal-close" data-close="modal-tipos">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="tipo-form" class="admin-subform">
+          <input type="hidden" id="tv-id" value="" />
+          <div class="admin-form-grid">
+            <div class="form-group">
+              <label for="tv-nome">Tipo de Veículo</label>
+              <input id="tv-nome" type="text" required placeholder="EX.: C - CARRETA" maxlength="80" />
+            </div>
+            <div class="form-group form-group-check">
+              <label class="checkbox-inline">
+                <input id="tv-ativo" type="checkbox" checked />
+                <span>Tipo Ativo</span>
+              </label>
+            </div>
+          </div>
+          <div class="admin-form-actions">
+            <button type="submit" class="btn btn-action-primary" id="btn-save-tipo">Incluir Tipo</button>
+            <button type="button" class="btn btn-action-secondary" id="btn-reset-tipo-form">Limpar / Novo</button>
+          </div>
+        </form>
+
+        <div class="modal-table-wrap">
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tipo de Veículo</th>
+                <th>Status</th>
+                <th>Atualizado Por</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tipos-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if user.role == 'admin' %}
+  <!-- MODAL: USUARIOS (ADMIN) -->
+  <div id="modal-users" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Administração de Usuários e Permissões</h3>
+        <button type="button" class="modal-close" data-close="modal-users">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="user-form" class="admin-subform">
+          <input type="hidden" id="u-id" value="" />
+          <div class="admin-form-grid">
+            <div class="form-group">
+              <label for="u-username">Login (Usuário)</label>
+              <input id="u-username" type="text" required placeholder="ex: joao.silva" />
+            </div>
+            <div class="form-group">
+              <label for="u-nome">Nome Completo</label>
+              <input id="u-nome" type="text" required placeholder="ex: João Silva" />
+            </div>
+            <div class="form-group">
+              <label for="u-password">Senha <small id="u-pw-hint">(obrigatória)</small></label>
+              <input id="u-password" type="password" placeholder="Mínimo 4 caracteres" />
+            </div>
+            <div class="form-group">
+              <label for="u-role">Tipo de Acesso</label>
+              <select id="u-role">
+                <option value="basico">Básico (Somente Leitura)</option>
+                <option value="operador">Operador (Incluir, Alterar e Excluir)</option>
+                <option value="admin">Administrador (Controle Total)</option>
+              </select>
+            </div>
+            <div class="form-group form-group-check">
+              <label class="checkbox-inline">
+                <input id="u-ativo" type="checkbox" checked />
+                <span>Usuário Ativo</span>
+              </label>
+            </div>
+          </div>
+          <div class="admin-form-actions">
+            <button type="submit" class="btn btn-action-primary" id="btn-save-user">Criar Usuário</button>
+            <button type="button" class="btn btn-action-secondary" id="btn-reset-user-form">Limpar / Novo</button>
+          </div>
+        </form>
+
+        <div class="modal-table-wrap">
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Login</th>
+                <th>Nome</th>
+                <th>Perfil</th>
+                <th>Status</th>
+                <th>Último Login</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKUPS & RESTAURACAO (ADMIN) -->
+  <div id="modal-backups" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Controle de Backups e Restauração (SQLite)</h3>
+        <button type="button" class="modal-close" data-close="modal-backups">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="backup-top-grid">
+          <div class="backup-box">
+            <h4>Backup Manual</h4>
+            <p class="hint-text">Gera uma cópia íntegra imediata do banco de dados SQLite.</p>
+            <div class="form-group">
+              <label for="bk-obs">Observação (opcional)</label>
+              <input id="bk-obs" type="text" placeholder="Ex.: Antes de fechamento mensal" />
+            </div>
+            <button type="button" id="btn-backup-manual" class="btn btn-action-primary">Gerar Backup Manual Agora</button>
+
+            <hr class="divider" />
+            <h4>Restaurar por Arquivo (.db)</h4>
+            <form id="upload-restore-form" class="upload-restore-row">
+              <input id="bk-upload-file" type="file" accept=".db,.sqlite,.sqlite3" required />
+              <button type="submit" class="btn btn-action-danger">Enviar e Restaurar</button>
+            </form>
+          </div>
+
+          <div class="backup-box">
+            <h4>Agendamento Automático</h4>
+            <form id="backup-config-form">
+              <div class="form-group">
+                <label class="checkbox-inline">
+                  <input id="bk-auto-ativo" type="checkbox" />
+                  <span>Ativar backup automático agendado</span>
+                </label>
+              </div>
+              <div class="backup-cfg-row">
+                <div class="form-group">
+                  <label for="bk-freq">Frequência</label>
+                  <select id="bk-freq">
+                    <option value="diario">Diário (no horário)</option>
+                    <option value="semanal">Semanal (a cada 7 dias)</option>
+                    <option value="intervalo_horas">Por Intervalo (horas)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="bk-horario">Horário (HH:MM)</label>
+                  <input id="bk-horario" type="time" value="23:00" />
+                </div>
+              </div>
+              <div class="backup-cfg-row">
+                <div class="form-group">
+                  <label for="bk-intervalo">Intervalo (horas)</label>
+                  <input id="bk-intervalo" type="number" min="1" max="168" value="24" />
+                </div>
+                <div class="form-group">
+                  <label for="bk-retencao">Manter últimos (auto)</label>
+                  <input id="bk-retencao" type="number" min="1" max="100" value="15" />
+                </div>
+              </div>
+              <p id="bk-last-auto" class="hint-text">Último backup automático: —</p>
+              <button type="submit" class="btn btn-action-primary">Salvar Agendamento</button>
+            </form>
+          </div>
+        </div>
+
+        <h4 class="section-subtitle">Histórico de Backups</h4>
+        <div class="modal-table-wrap">
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Arquivo</th>
+                <th>Tipo</th>
+                <th>Tamanho</th>
+                <th>Criado Por</th>
+                <th>Data / Hora</th>
+                <th>Observação</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="backups-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LOGS DE AUDITORIA (ADMIN) -->
+  <div id="modal-logs" class="modal-backdrop hidden">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h3>Logs de Auditoria do Sistema</h3>
+        <button type="button" class="modal-close" data-close="modal-logs">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="logs-filter-bar">
+          <div class="form-group">
+            <label for="logs-acao">Filtrar Ação:</label>
+            <select id="logs-acao">
+              <option value="">Todas as ações</option>
+              <option value="EXCLUSAO">EXCLUSÃO (Cargas excluídas)</option>
+              <option value="INCLUSAO">INCLUSÃO</option>
+              <option value="ALTERACAO">ALTERAÇÃO</option>
+              <option value="CARREGADO">CARREGADO</option>
+              <option value="REABERTO">REABERTO</option>
+              <option value="BACKUP">BACKUP</option>
+              <option value="RESTAURACAO">RESTAURAÇÃO</option>
+              <option value="USUARIO_CRIADO">USUÁRIO CRIADO</option>
+              <option value="USUARIO_ALTERADO">USUÁRIO ALTERADO</option>
+              <option value="LOGIN">LOGIN / ACESSO</option>
+            </select>
+          </div>
+          <div class="form-group logs-search-group">
+            <label for="logs-search">Pesquisar nos logs:</label>
+            <input id="logs-search" type="search" placeholder="Usuário, placa, código, detalhes..." />
+          </div>
+          <button type="button" id="btn-refresh-logs" class="btn btn-action-secondary">Atualizar Logs</button>
+        </div>
+
+        <div class="modal-table-wrap modal-table-tall">
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Data / Hora</th>
+                <th>Usuário</th>
+                <th>Ação</th>
+                <th>Entidade</th>
+                <th>ID Reg.</th>
+                <th>Detalhes do Registro</th>
+              </tr>
+            </thead>
+            <tbody id="logs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HISTORICO DE ERROS (ADMIN) -->
+  <div id="modal-erros-historico" class="modal-backdrop hidden">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h3>Histórico Completo de Erros do Sistema</h3>
+        <button type="button" class="modal-close" data-close="modal-erros-historico">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="logs-filter-bar">
+          <div class="form-group logs-search-group">
+            <label for="erros-search">Pesquisar no histórico:</label>
+            <input id="erros-search" type="search" placeholder="Mensagem, origem, usuário, arquivo..." />
+          </div>
+          <button type="button" id="btn-refresh-erros" class="btn btn-action-secondary">Atualizar</button>
+        </div>
+        <p class="hint-text">O sino mostra só as últimas 24 horas; aqui fica o histórico completo gravado no banco (últimos 500 registros).</p>
+        <div class="modal-table-wrap modal-table-tall">
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Data / Hora</th>
+                <th>Usuário</th>
+                <th>Origem</th>
+                <th>Mensagem</th>
+              </tr>
+            </thead>
+            <tbody id="erros-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <script src="{{ url_for('static', filename='js/app.js', v='22') }}"></script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Licença — Controle de Carregamento</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icone.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='22') }}" />
+  <style>
+    .lic-wrap { max-width: 640px; margin: 48px auto; padding: 0 16px; }
+    .lic-card { background: #fff; border: 1px solid #dbe3ee; border-radius: 14px;
+      padding: 28px; box-shadow: 0 10px 30px rgba(15, 35, 70, .08); }
+    .lic-card h1 { margin: 0 0 6px; font-size: 22px; color: #12315e; }
+    .lic-sub { color: #5b6b82; margin: 0 0 20px; }
+    .lic-alerta { border-radius: 10px; padding: 14px 16px; margin-bottom: 18px;
+      font-weight: 600; }
+    .lic-alerta.erro { background: #fdecec; color: #9b1c1c; border: 1px solid #f5c2c2; }
+    .lic-alerta.aviso { background: #fff7e0; color: #8a6100; border: 1px solid #f0dc9a; }
+    .lic-alerta.ok { background: #e9f9ee; color: #146c2e; border: 1px solid #b7e4c4; }
+    .lic-dados { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px;
+      margin-bottom: 22px; color: #22344d; }
+    .lic-dados dt { color: #5b6b82; }
+    .lic-dados dd { margin: 0; font-weight: 600; }
+    .lic-card textarea { width: 100%; box-sizing: border-box; min-height: 84px;
+      border: 1px solid #c4d0e0; border-radius: 10px; padding: 12px;
+      font-family: Consolas, monospace; font-size: 13px; resize: vertical; }
+    .lic-acoes { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    .lic-msg { margin-top: 14px; font-weight: 600; }
+    .lic-versao { margin-top: 22px; color: #5b6b82; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="lic-wrap">
+    <section class="lic-card">
+      <h1>Licença do sistema</h1>
+      <p class="lic-sub">Usuário: {{ user.nome }} ({{ role_label }})</p>
+
+      {% if licenca.estado in ['expirada', 'invalida'] %}
+        <div class="lic-alerta erro">{{ licenca.alerta }}</div>
+      {% elif licenca.alerta %}
+        <div class="lic-alerta aviso">{{ licenca.alerta }}</div>
+      {% elif licenca.estado == 'valida' %}
+        <div class="lic-alerta ok">Licença ativa.</div>
+      {% endif %}
+
+      <dl class="lic-dados">
+        <dt>Situação</dt>
+        <dd>{{ {'valida': 'Ativa', 'teste': 'Período de avaliação',
+                'expirada': 'Expirada', 'invalida': 'Inválida',
+                'desativada': 'Não exigida nesta instalação'}.get(licenca.estado, licenca.estado) }}</dd>
+        {% if licenca.cliente %}<dt>Cliente</dt><dd>{{ licenca.cliente }}</dd>{% endif %}
+        {% if licenca.plano %}<dt>Plano</dt><dd>{{ licenca.plano }}</dd>{% endif %}
+        {% if licenca.valida_ate %}
+          <dt>Válida até</dt>
+          <dd>{{ licenca.valida_ate[8:10] }}/{{ licenca.valida_ate[5:7] }}/{{ licenca.valida_ate[0:4] }}
+            {% if licenca.dias_restantes is not none and licenca.dias_restantes >= 0 %}
+              ({{ licenca.dias_restantes }} dia(s) restantes)
+            {% endif %}</dd>
+        {% endif %}
+      </dl>
+
+      {% if user.role == 'admin' %}
+        <label for="lic-chave"><strong>Chave de licença</strong></label>
+        <p class="lic-sub">Cole a chave recebida do fornecedor após o pagamento da mensalidade e clique em Ativar.</p>
+        <textarea id="lic-chave" placeholder="CC1...." autocomplete="off"></textarea>
+        <div class="lic-acoes">
+          <button type="button" id="lic-ativar" class="btn btn-action-primary">Ativar licença</button>
+          <button type="button" id="lic-atualizacao" class="btn btn-action-secondary">Verificar atualização</button>
+          <a href="{{ url_for('index') }}" class="btn btn-action-secondary">Voltar ao sistema</a>
+          <a href="{{ url_for('logout') }}" class="btn btn-action-secondary">Logoff</a>
+        </div>
+        <div id="lic-msg" class="lic-msg"></div>
+      {% else %}
+        <p>Somente o administrador pode ativar ou renovar a licença. Avise o responsável pelo sistema.</p>
+        <div class="lic-acoes">
+          <a href="{{ url_for('logout') }}" class="btn btn-action-secondary">Logoff</a>
+        </div>
+      {% endif %}
+
+      <p class="lic-versao">Controle de Carregamento — versão {{ versao }}</p>
+    </section>
+  </main>
+
+  {% if user.role == 'admin' %}
+  <script>
+    const msg = document.getElementById('lic-msg');
+    document.getElementById('lic-ativar').addEventListener('click', async () => {
+      const chave = document.getElementById('lic-chave').value.trim();
+      if (!chave) { msg.textContent = 'Cole a chave de licença primeiro.'; return; }
+      msg.textContent = 'Ativando...';
+      try {
+        const resp = await fetch('/api/licenca/ativar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chave }),
+        });
+        const dados = await resp.json();
+        if (!resp.ok) throw new Error(dados.error || 'Falha ao ativar.');
+        msg.textContent = dados.message + ' Redirecionando...';
+        setTimeout(() => { window.location.href = '/'; }, 800);
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    });
+    document.getElementById('lic-atualizacao').addEventListener('click', async () => {
+      msg.textContent = 'Consultando o GitHub...';
+      try {
+        const resp = await fetch('/api/atualizacao');
+        const dados = await resp.json();
+        if (dados.erro) { msg.textContent = dados.erro; return; }
+        if (dados.atualizacao_disponivel) {
+          msg.innerHTML = 'Nova versão ' + dados.versao_nova + ' disponível. ' +
+            '<a href="' + dados.download_url + '" target="_blank" rel="noopener">Baixar o instalador</a>' +
+            ' e instalar por cima (os dados são preservados).';
+        } else {
+          msg.textContent = 'Você já está na versão mais recente (' + dados.versao_atual + ').';
+        }
+      } catch (err) {
+        msg.textContent = 'Não foi possível verificar a atualização.';
+      }
+    });
+  </script>
+  {% endif %}
+</body>
+</html>

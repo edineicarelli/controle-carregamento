@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Controle de Carregamento</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icone.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='22') }}" />
+</head>
+<body class="login-body">
+  <main class="login-shell">
+    <section class="login-brand" aria-hidden="true">
+      <div class="login-brand-top">
+        <img class="login-brand-icon" src="{{ url_for('static', filename='img/icone.png') }}" alt="" />
+        <span class="login-brand-name">Controle de<br />Carregamento</span>
+      </div>
+      <div class="login-brand-middle">
+        <h2>Bem-vindo de volta.</h2>
+        <p>Gerencie cargas, romaneios e relatórios de expedição em um só lugar, com segurança e agilidade.</p>
+      </div>
+      <ul class="login-brand-features">
+        <li>Lista de carregamento diário</li>
+        <li>Importação de pedidos em Excel</li>
+        <li>Relatórios para a expedição</li>
+      </ul>
+    </section>
+
+    <section class="login-panel">
+      <div class="login-panel-head">
+        <h1>Acesse sua conta</h1>
+        <p>Informe seu usuário e senha para continuar.</p>
+      </div>
+
+      {% if error %}
+        <div class="alert-error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="POST" action="{{ url_for('login') }}" class="login-form">
+        <div class="login-field">
+          <label for="username">Usuário</label>
+          <div class="login-input-wrap">
+            <svg class="login-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
+            </svg>
+            <input id="username" name="username" type="text" required autofocus placeholder="Digite seu usuário" autocomplete="username" />
+          </div>
+        </div>
+
+        <div class="login-field">
+          <label for="password">Senha</label>
+          <div class="login-input-wrap">
+            <svg class="login-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+            </svg>
+            <input id="password" name="password" type="password" required placeholder="Digite sua senha" autocomplete="current-password" />
+            <button type="button" id="toggle-password" class="login-toggle-password" title="Mostrar ou ocultar a senha" aria-label="Mostrar ou ocultar a senha">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+          <p id="caps-warning" class="login-caps-warning hidden">Caps Lock está ativado.</p>
+        </div>
+
+        <button type="submit" class="btn-login-submit">Entrar no Sistema</button>
+      </form>
+
+      <div class="login-footer">
+        <span>Acesso restrito a usuários autorizados</span>
+        <span class="login-footer-dot" aria-hidden="true">·</span>
+        <span>Administrador, Operador e Básico</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var password = document.getElementById("password");
+      var toggle = document.getElementById("toggle-password");
+      var caps = document.getElementById("caps-warning");
+      toggle.addEventListener("click", function () {
+        password.type = password.type === "password" ? "text" : "password";
+        password.focus();
+      });
+      ["keydown", "keyup"].forEach(function (eventName) {
+        password.addEventListener(eventName, function (e) {
+          if (e.getModifierState) {
+            caps.classList.toggle("hidden", !e.getModifierState("CapsLock"));
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
